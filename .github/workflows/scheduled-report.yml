@@ -1,0 +1,56 @@
+name: Bitcoin Market Report
+
+on:
+  schedule:
+    # 04:00, 08:00, 12:00, 16:00 UTC every day
+    - cron: '0 4,8,12,16 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (build report but do not send to Telegram)'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: btc-info-bot-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  send-report:
+    name: Send BTC market report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Bitcoin info bot
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          COINALYZE_API_KEY: ${{ secrets.COINALYZE_API_KEY }}
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            python -m src.main --dry-run --verbose
+          else
+            python -m src.main --verbose
+          fi
